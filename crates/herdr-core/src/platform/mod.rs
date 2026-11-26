@@ -58,6 +58,9 @@ pub mod systemd;
 #[cfg(unix)]
 mod unix_login;
 
+#[cfg(target_os = "freebsd")]
+pub(crate) mod freebsd;
+
 const SESSION_PATHS: &[&str] = &[
     "HOME",
     "USERPROFILE",
