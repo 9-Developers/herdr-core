@@ -176,7 +176,7 @@ fn can_resume() -> bool {
 }
 
 fn bash() -> &'static Path {
-    Path::new("/bin/bash")
+    Path::new(BASH)
 }
 
 #[test]

@@ -270,7 +270,8 @@ fn procs_with(needle: &str) -> Vec<i32> {
     let me = std::process::id() as i32;
     #[cfg(target_os = "freebsd")]
     {
-        let Some(bytes) = freebsd_sysctl(&[libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_ALL]) else {
+        // One record per process: `KERN_PROC_ALL` repeats it for every thread.
+        let Some(bytes) = freebsd_sysctl(&[libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_PROC]) else {
             return Vec::new();
         };
         let stride = std::mem::size_of::<libc::kinfo_proc>();
@@ -304,6 +305,13 @@ fn procs_with(needle: &str) -> Vec<i32> {
         .collect()
 }
 
+/// The base system's tools: FreeBSD keeps checksum tools in /sbin and
+/// packages (curl, python3, bash) in /usr/local/bin.
+pub const SYSTEM_PATH: &str =
+    if cfg!(target_os = "freebsd") { "/usr/bin:/bin:/sbin:/usr/local/bin" } else { "/usr/bin:/bin" };
+
+pub const BASH: &str = if cfg!(target_os = "freebsd") { "/usr/local/bin/bash" } else { "/bin/bash" };
+
 /// The env that points `local`'s core at a fake `ssh`: a target containing a host's name
 /// runs the remote command as that session's machine would (its own HOME and
 /// XDG dirs, `herdr-core` on PATH, nothing else from here); `nohc` is a
@@ -312,9 +320,6 @@ fn procs_with(needle: &str) -> Vec<i32> {
 /// later calls in); `noisy-` targets print a banner before anything. While
 /// `<local root>/down` exists, nothing can be reached. HC_TEST_SSH_DELAY
 /// (seconds) makes every login take that long, like a real one.
-pub const SYSTEM_PATH: &str =
-    if cfg!(target_os = "freebsd") { "/usr/bin:/bin:/sbin:/usr/local/bin" } else { "/usr/bin:/bin" };
-
 pub fn fake_ssh(local: &Session, hosts: &[(&str, &Session)]) -> (String, String) {
     let mut cases = String::new();
     for (host, s) in hosts {

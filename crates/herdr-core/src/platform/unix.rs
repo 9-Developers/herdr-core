@@ -198,7 +198,7 @@ pub fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
     };
     #[cfg(target_os = "freebsd")]
     let result = unsafe {
-        // FreeBSD 14 has renameat2(2); it returns EEXIST like the Linux syscall.
+        // libc's renameat2(2) is new in FreeBSD 15.1; it returns EEXIST like the Linux syscall.
         libc::renameat2(libc::AT_FDCWD, from.as_ptr(), libc::AT_FDCWD, to.as_ptr(), libc::RENAME_NOREPLACE)
     };
     #[cfg(target_os = "macos")]
@@ -511,20 +511,6 @@ mod tests {
 
     #[test]
     #[cfg(target_os = "freebsd")]
-    fn a_set_hostuuid_is_the_identity_and_an_unset_one_is_none() {
-        assert_eq!(
-            hostuuid_id(b"06f0d638-4ded-4e20-a302-a1b2c3d4e5f6\0"),
-            Some("06f0d638-4ded-4e20-a302-a1b2c3d4e5f6".into())
-        );
-        // The guard between the sysctl's NUL-terminated zeros and "no identity":
-        // this jail's exact value, which must never count as a machine.
-        assert_eq!(hostuuid_id(b"00000000-0000-0000-0000-000000000000\0"), None);
-        assert_eq!(hostuuid_id(b"\0"), None);
-        assert_eq!(hostuuid_id(b""), None);
-    }
-
-    #[test]
-    #[cfg(target_os = "freebsd")]
     fn moving_onto_an_existing_name_keeps_it() {
         let scratch = dir("noreplace");
         std::fs::write(scratch.join("from"), "from").unwrap();
@@ -672,9 +658,10 @@ pub fn hostname() -> String {
 }
 
 /// This system's own id, new on a cloned disk: Linux's machine-id (made per
-/// box at first boot), a Mac's hardware UUID. None when there is none or it
-/// can't be read. One source only: a second one that disagrees, read when
-/// the first fails once, would look like a copy and forget live terminals.
+/// box at first boot), a Mac's hardware UUID, FreeBSD's host UUID. None when
+/// there is none or it can't be read. One source only: a second one that
+/// disagrees, read when the first fails once, would look like a copy and
+/// forget live terminals.
 pub fn machine_id() -> Option<String> {
     #[cfg(target_os = "macos")]
     {
@@ -685,33 +672,15 @@ pub fn machine_id() -> Option<String> {
     }
     #[cfg(target_os = "freebsd")]
     {
-        // FreeBSD's kernel host UUID, populated from /etc/hostid (or SMBIOS)
-        // at boot; all zeros in an unconfigured jail, which counts as none.
-        let mut mib = [libc::CTL_KERN, libc::KERN_HOSTUUID];
-        let mut buf = [0u8; 72];
-        let mut size = buf.len() as libc::size_t;
-        if unsafe { libc::sysctl(mib.as_mut_ptr(), 2, buf.as_mut_ptr().cast(), &mut size, std::ptr::null(), 0) } != 0 {
-            return None;
-        }
-        hostuuid_id(&buf[..size])
+        super::freebsd::machine_id()
     }
-    #[cfg(all(unix, not(any(target_os = "macos", target_os = "freebsd"))))]
+    #[cfg(not(any(target_os = "macos", target_os = "freebsd")))]
     {
         std::fs::read_to_string("/etc/machine-id")
             .ok()
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty() && s != "uninitialized")
     }
-}
-
-/// A FreeBSD machine identity from the kernel's host UUID bytes: the
-/// sysctl returns it NUL-terminated, and an unset box (or jail) is all
-/// zeros, which is no identity.
-#[cfg(target_os = "freebsd")]
-fn hostuuid_id(bytes: &[u8]) -> Option<String> {
-    const ZERO: &str = "00000000-0000-0000-0000-000000000000";
-    let id = std::str::from_utf8(bytes).ok()?.trim_end_matches('\0').trim();
-    (!id.is_empty() && id != ZERO && id != "0").then(|| id.to_string())
 }
 
 /// Identity of this boot, not just the machine that owns the disk.
@@ -749,17 +718,7 @@ pub fn boot_id() -> io::Result<Option<String>> {
     }
     #[cfg(target_os = "freebsd")]
     {
-        // This boot's start time; the closest FreeBSD has to Linux's boot_id.
-        let mut mib = [libc::CTL_KERN, libc::KERN_BOOTTIME];
-        let mut boot = libc::timeval { tv_sec: 0, tv_usec: 0 };
-        let mut size = std::mem::size_of_val(&boot);
-        if unsafe { libc::sysctl(mib.as_mut_ptr(), 2, (&raw mut boot).cast(), &mut size, std::ptr::null(), 0) } != 0 {
-            return Err(io::Error::last_os_error());
-        }
-        if boot.tv_sec == 0 && boot.tv_usec == 0 {
-            return Err(io::Error::other("boot identity is empty"));
-        }
-        Ok(Some(format!("{}.{}", boot.tv_sec, boot.tv_usec)))
+        super::freebsd::boot_id()
     }
 }
 
@@ -776,7 +735,11 @@ pub fn process_exe(pid: u32) -> Option<PathBuf> {
         let len = buf.iter().position(|b| *b == 0).unwrap_or(buf.len());
         Some(PathBuf::from(std::ffi::OsStr::from_bytes(&buf[..len])))
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "freebsd")]
+    {
+        super::freebsd::process_exe(pid)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "freebsd")))]
     {
         std::fs::read_link(format!("/proc/{pid}/exe")).ok()
     }

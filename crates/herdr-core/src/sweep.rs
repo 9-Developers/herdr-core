@@ -52,17 +52,15 @@ fn now() -> u64 {
     (ns(libc::CLOCK_MONOTONIC).min(ns(libc::CLOCK_BOOTTIME)) * ticks / 1_000_000_000) as u64
 }
 
-/// FreeBSD, in wall-clock microseconds: `kinfo_proc` keeps process starts
-/// (`ki_start`) on the wall clock, so tokens are stamped on the lower of the
-/// exact and cached wall clocks (`CLOCK_REALTIME`, `CLOCK_REALTIME_FAST`).
+/// FreeBSD, in microseconds of uptime, which process starts are kept on
+/// (`kinfo_proc` adds the boot time, which setting the wall clock moves).
 #[cfg(target_os = "freebsd")]
 fn now() -> u64 {
-    let us = |clock| {
-        let mut time: libc::timespec = unsafe { std::mem::zeroed() };
-        (unsafe { libc::clock_gettime(clock, &raw mut time) } == 0)
-            .then(|| time.tv_sec.max(0) as u128 * 1_000_000 + time.tv_nsec.max(0) as u128 / 1_000)
-    };
-    us(libc::CLOCK_REALTIME).min(us(libc::CLOCK_REALTIME_FAST)).unwrap_or(0) as u64
+    let mut t: libc::timespec = unsafe { std::mem::zeroed() };
+    if unsafe { libc::clock_gettime(libc::CLOCK_UPTIME, &mut t) } != 0 {
+        return 0;
+    }
+    t.tv_sec as u64 * 1_000_000 + t.tv_nsec as u64 / 1_000
 }
 
 #[cfg(windows)]
@@ -180,8 +178,8 @@ fn environ(pid: i32) -> Option<Vec<u8>> {
     crate::platform::freebsd::environ(pid)
 }
 
-/// Every live process as (pid, parent pid, start in wall-clock microseconds
-/// on `now()`'s clock); zombies left out.
+/// Every live process as (pid, parent pid, start on `now()`'s clock);
+/// zombies left out.
 #[cfg(target_os = "freebsd")]
 fn processes() -> Vec<(i32, i32, u64)> {
     crate::platform::freebsd::processes()

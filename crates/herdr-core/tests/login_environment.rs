@@ -86,7 +86,7 @@ fn holder_recaptures_login_environment_after_a_crash() {
 
 fn ssh_session(profile: &str) -> Session {
     let mut s = Session::new();
-    s.env.extend([("SSH_CONNECTION".into(), "test".into()), ("SHELL".into(), "/bin/bash".into())]);
+    s.env.extend([("SSH_CONNECTION".into(), "test".into()), ("SHELL".into(), BASH.into())]);
     std::fs::write(s.root.join(".bash_profile"), profile).unwrap();
     s
 }
@@ -162,7 +162,7 @@ fn failing_login_profile_falls_back_and_logs_the_shell_and_reason() {
     assert!(out.status.success(), "{out:?}");
     assert_eq!(out.stdout, b"caller");
     let log = std::fs::read_to_string(s.root.join("state/herdr-core/test/core.log")).unwrap();
-    assert!(log.contains("/bin/bash") && log.contains("17"), "{log}");
+    assert!(log.contains(BASH) && log.contains("17"), "{log}");
     assert!(!log.contains("private-profile-output"), "{log}");
 }
 
@@ -230,5 +230,5 @@ fn a_login_profile_cannot_block_machine_start_forever() {
     assert_eq!(value(&s), "");
     assert!(start.elapsed() < std::time::Duration::from_secs(10));
     let log = std::fs::read_to_string(s.root.join("state/herdr-core/test/core.log")).unwrap();
-    assert!(log.contains("/bin/bash") && log.contains("exceeded 5 s"), "{log}");
+    assert!(log.contains(BASH) && log.contains("exceeded 5 s"), "{log}");
 }

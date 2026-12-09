@@ -120,6 +120,11 @@ pub(crate) fn process_cwd(pid: i32) -> Option<String> {
     about(pid).map(|p| p.cwd)
 }
 
+#[cfg(target_os = "freebsd")]
+pub(crate) fn process_cwd(pid: i32) -> Option<String> {
+    crate::platform::freebsd::process_cwd(pid)
+}
+
 #[cfg(target_os = "macos")]
 pub(crate) fn process_cwd(pid: i32) -> Option<String> {
     let mut vnode: libc::proc_vnodepathinfo = unsafe { std::mem::zeroed() };

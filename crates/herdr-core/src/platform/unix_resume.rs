@@ -96,6 +96,26 @@ pub(crate) fn resume_process(pid: u32) -> ProcessState {
     })
 }
 
+/// Starts on the uptime clock: setting the wall clock must not make a process another.
+#[cfg(target_os = "freebsd")]
+pub(crate) fn resume_process(pid: u32) -> ProcessState {
+    let Ok(raw_pid) = i32::try_from(pid) else { return ProcessState::Unknown };
+    let info = match super::freebsd::kinfo(raw_pid) {
+        Ok(info) => info,
+        Err(e) if e.raw_os_error() == Some(libc::ESRCH) => return ProcessState::Gone,
+        Err(_) => return ProcessState::Unknown,
+    };
+    if info.ki_stat == libc::SZOMB {
+        return ProcessState::Gone;
+    }
+    let Ok(start) = super::freebsd::start(&info) else { return ProcessState::Unknown };
+    ProcessState::Alive(ResumeProcess {
+        identity: Identity { pid, start },
+        parent: info.ki_ppid as u32,
+        user: info.ki_uid.to_string(),
+    })
+}
+
 pub(crate) fn resume_shell(shell: &[String], helper: &Path, file: &Path, first: bool) -> Option<Vec<String>> {
     let exe = shell.first()?;
     let name = Path::new(exe).file_name()?.to_str()?;

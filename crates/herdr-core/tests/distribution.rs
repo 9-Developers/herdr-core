@@ -625,7 +625,7 @@ fn hc_update_downloads_checks_and_swaps() {
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::copy(BIN, dir.join("herdr-core")).unwrap();
     s.bin = dir.join("herdr-core");
-    s.env.push(("PATH".into(), "/usr/bin:/bin".into()));
+    s.env.push(("PATH".into(), SYSTEM_PATH.into()));
     s.env.push(("HERDR_RELEASES_URL".into(), r.url.clone()));
     let pid = s.json(&["server", "status"])["pid"].clone();
 
@@ -648,7 +648,7 @@ fn hc_update_to_a_version_takes_at_least_that_one() {
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::copy(BIN, dir.join("herdr-core")).unwrap();
     s.bin = dir.join("herdr-core");
-    s.env.push(("PATH".into(), "/usr/bin:/bin".into()));
+    s.env.push(("PATH".into(), SYSTEM_PATH.into()));
     s.env.push(("HERDR_RELEASES_URL".into(), r.url.clone()));
     s.json(&["server", "status"]);
 
@@ -675,7 +675,7 @@ fn hc_update_never_takes_a_release_of_another_generation() {
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::copy(BIN, dir.join("herdr-core")).unwrap(); // never the build under test
     s.bin = dir.join("herdr-core");
-    s.env.push(("PATH".into(), "/usr/bin:/bin".into()));
+    s.env.push(("PATH".into(), SYSTEM_PATH.into()));
     s.env.push(("HERDR_RELEASES_URL".into(), r.url.clone()));
     let (_, e) = s.err(&["--json", "update"]);
     assert_eq!(e["error"]["kind"], "refused", "apps built for this generation must keep working: {e}");
